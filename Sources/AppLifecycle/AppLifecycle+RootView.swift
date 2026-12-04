@@ -58,6 +58,8 @@ import SwiftUI
         configuration(reason, startRunning)
       case .shutdownFailed(let failure):
         shutdownFailure(failure, retryShutdown)
+      case .stopped:
+        EmptyView()
     }
   }
 

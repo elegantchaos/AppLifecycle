@@ -6,7 +6,7 @@
 import Foundation
 import Observation
 
-/// Coordinates launch, configuration mode, and successive normal runs in one process.
+/// Coordinates launch, configuration, successive runs, and cleanup before process exit.
 ///
 /// Keep one lifecycle for the application. Supply a factory that builds a fresh
 /// runtime from the app's current configuration. Startup exposes the runtime's
@@ -36,6 +36,9 @@ public final class AppLifecycle<Runtime: AppRuntime> {
   /// Creates a fresh runtime without starting it.
   private let makeRuntime: @MainActor () throws -> Runtime
 
+  /// Whether shutdown should stop the lifecycle, including when startup or teardown was already in progress.
+  @ObservationIgnored private var exitRequested = false
+
   /// Holds a partially stopped runtime and its destination for another shutdown attempt.
   @ObservationIgnored private var pendingShutdown: (runtime: Runtime, destination: ShutdownDestination)?
 
@@ -46,8 +49,8 @@ public final class AppLifecycle<Runtime: AppRuntime> {
   /// catch a request made from inside the factory.
   @ObservationIgnored private var isConstructing = false
 
-  /// Suspended runtime requests waiting for the next phase change, keyed by request ID.
-  @ObservationIgnored private var phaseWaiters: [UUID: CheckedContinuation<Void, any Error>] = [:]
+  /// Suspended callers waiting for a phase change or the result of an exit attempt.
+  @ObservationIgnored private var phaseWaiters: [UUID: PhaseWaiter] = [:]
 
   /// Work owned by the lifecycle, independent of the requesting view or command.
   @ObservationIgnored private(set) var transitionTask: Task<Void, Never>?
@@ -77,7 +80,8 @@ public final class AppLifecycle<Runtime: AppRuntime> {
   /// handlers, that may run before startup finishes. A request made before
   /// launch waits for the host to launch. It throws the error that stopped the
   /// runtime if startup or shutdown fails, `AppLifecycleError.configurationMode`
-  /// in requested configuration mode, and `CancellationError` if the caller is cancelled.
+  /// in requested configuration mode, `AppLifecycleError.stopped` after exit preparation,
+  /// and `CancellationError` if the caller is cancelled.
   /// The runtime can later shut down, so use it for the work at hand rather
   /// than keeping it.
   public func runningRuntime() async throws -> Runtime {
@@ -97,6 +101,8 @@ public final class AppLifecycle<Runtime: AppRuntime> {
           return runtime
         case .shutdownFailed(let failure):
           throw failure.error
+        case .stopped:
+          throw AppLifecycleError.stopped
         case .configuration(.startupFailed(let error)):
           throw error
         case .configuration where !waitingThroughConfiguration:
@@ -131,6 +137,38 @@ public final class AppLifecycle<Runtime: AppRuntime> {
     beginStartup()
   }
 
+  /// Releases the runtime so the host can terminate the process.
+  ///
+  /// Call this from the host, outside work that runtime shutdown needs to drain.
+  /// Startup already in progress settles before cleanup begins. If shutdown is
+  /// underway, exit takes precedence over its previous destination.
+  ///
+  /// Concurrent callers share the shutdown attempt. A failure leaves the runtime
+  /// available for another attempt via this method or `retryShutdown()`. Cancelling
+  /// a caller ends its wait while the lifecycle continues cleanup. After success,
+  /// the lifecycle stays stopped and repeat calls return immediately.
+  public func prepareToExit() async throws {
+    while isConstructing { try await nextPublication() }
+    try Task.checkCancellation()
+
+    exitRequested = true
+    switch committedPhase {
+      case .idle, .configuration:
+        publish(.stopped)
+        return
+      case .running(let runtime, _):
+        beginShutdown(of: runtime, destination: .exit)
+      case .shutdownFailed:
+        retryShutdown()
+      case .starting, .shuttingDown:
+        break
+      case .stopped:
+        return
+    }
+
+    try await nextPublication(waitingFor: .exit)
+  }
+
   /// Requests configuration mode from a running app.
   ///
   /// From a running app, this withdraws the runtime immediately and schedules
@@ -155,7 +193,7 @@ public final class AppLifecycle<Runtime: AppRuntime> {
     beginShutdown(of: runtime, destination: .restart)
   }
 
-  /// Retries shutdown on the same runtime and continues to the original destination.
+  /// Retries shutdown on the same runtime and continues to the pending destination.
   ///
   /// Does nothing unless shutdown has failed, so repeated requests are safe.
   public func retryShutdown() {
@@ -193,13 +231,20 @@ public final class AppLifecycle<Runtime: AppRuntime> {
 
     publish(.starting(runtime.startupContext))
     transitionTask = Task {
+      let destination: ShutdownDestination
       do {
         try await runtime.startup()
-        completeTransition(in: .running(runtime, id: UUID()))
+        guard exitRequested else {
+          completeTransition(in: .running(runtime, id: UUID()))
+          return
+        }
+        destination = .exit
       } catch {
-        publish(.shuttingDown)
-        await finishShutdown(of: runtime, destination: .configuration(.startupFailed(error)))
+        destination = .configuration(.startupFailed(error))
       }
+
+      publish(.shuttingDown)
+      await finishShutdown(of: runtime, destination: destination)
     }
   }
 
@@ -223,7 +268,9 @@ public final class AppLifecycle<Runtime: AppRuntime> {
     }
 
     pendingShutdown = nil
-    switch destination {
+    switch exitRequested ? .exit : destination {
+      case .exit:
+        completeTransition(in: .stopped)
       case .configuration(let reason):
         completeTransition(in: .configuration(reason))
       case .restart:
@@ -245,6 +292,17 @@ public final class AppLifecycle<Runtime: AppRuntime> {
   /// the outer call after the current notification returns.
   private func publish(_ nextPhase: Phase) {
     committedPhase = nextPhase
+
+    // Deliver the result before an observer can request another attempt.
+    switch nextPhase {
+      case .stopped:
+        resumeWaiters(for: .exit, with: .success(()))
+      case .shutdownFailed(let failure):
+        resumeWaiters(for: .exit, with: .failure(failure.error))
+      default:
+        break
+    }
+
     guard !isPublishing else {
       hasUnpublishedPhase = true
       return
@@ -257,22 +315,18 @@ public final class AppLifecycle<Runtime: AppRuntime> {
       withMutation(keyPath: \.phase) {}
     } while hasUnpublishedPhase
 
-    let waiters = phaseWaiters.values
-    phaseWaiters = [:]
-    for waiter in waiters {
-      waiter.resume()
-    }
+    resumeWaiters(for: .phaseChange, with: .success(()))
   }
 
-  /// Suspends until the next phase is published, or throws if the caller is cancelled.
-  private func nextPublication() async throws {
+  /// Suspends for a phase change or a completed exit attempt, unless the caller cancels.
+  private func nextPublication(waitingFor condition: WaitCondition = .phaseChange) async throws {
     let id = UUID()
     try await withTaskCancellationHandler {
       try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, any Error>) in
         if Task.isCancelled {
           continuation.resume(throwing: CancellationError())
         } else {
-          self.phaseWaiters[id] = continuation
+          self.phaseWaiters[id] = PhaseWaiter(condition: condition, continuation: continuation)
         }
       }
     } onCancel: { [weak self] in
@@ -284,9 +338,35 @@ public final class AppLifecycle<Runtime: AppRuntime> {
     }
   }
 
+  /// Completes only the callers waiting for this kind of transition.
+  private func resumeWaiters(for condition: WaitCondition, with result: Result<Void, any Error>) {
+    for (id, waiter) in phaseWaiters where waiter.condition == condition {
+      phaseWaiters.removeValue(forKey: id)
+      waiter.continuation.resume(with: result)
+    }
+  }
+
   /// Ends one waiting request with a cancellation error if it is still waiting.
   private func cancelWaiter(_ id: UUID) {
-    phaseWaiters.removeValue(forKey: id)?.resume(throwing: CancellationError())
+    phaseWaiters.removeValue(forKey: id)?.continuation.resume(throwing: CancellationError())
+  }
+
+  /// The publication that completes a suspended request.
+  private enum WaitCondition {
+    /// Any phase change can make the requested runtime available.
+    case phaseChange
+
+    /// Only the result of cleanup completes a request to exit.
+    case exit
+  }
+
+  /// A continuation paired with the event it is waiting for.
+  private struct PhaseWaiter {
+    /// The publication that can resume the continuation.
+    let condition: WaitCondition
+
+    /// The suspended caller to resume exactly once.
+    let continuation: CheckedContinuation<Void, any Error>
   }
 
   /// What should happen once the runtime releases its resources.
@@ -296,6 +376,9 @@ public final class AppLifecycle<Runtime: AppRuntime> {
 
     /// Start a fresh run immediately.
     case restart
+
+    /// Leave the lifecycle stopped for the host to exit.
+    case exit
   }
 
   /// Selects the application's initial destination.
@@ -332,6 +415,9 @@ public final class AppLifecycle<Runtime: AppRuntime> {
     /// Shutdown failed and the previous runtime may still own resources.
     case shutdownFailed(AppLifecycleShutdownFailure)
 
+    /// Cleanup is complete and the host can exit.
+    case stopped
+
     /// The runtime available to commands and secondary scenes while running.
     public var runtime: Runtime? {
       guard case .running(let runtime, _) = self else { return nil }
@@ -350,6 +436,7 @@ public final class AppLifecycle<Runtime: AppRuntime> {
         case .shuttingDown: .shuttingDown
         case .configuration: .configuration
         case .shutdownFailed: .shutdownFailed
+        case .stopped: .stopped
       }
     }
 
@@ -372,6 +459,9 @@ public final class AppLifecycle<Runtime: AppRuntime> {
 
       /// Shutdown failed and the previous runtime may still own resources.
       case shutdownFailed
+
+      /// Cleanup is complete and the host can exit.
+      case stopped
     }
   }
 }

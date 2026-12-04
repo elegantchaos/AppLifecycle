@@ -94,6 +94,9 @@
     "Storage" : {
 
     },
+    "Stopped" : {
+
+    },
     "Storage for Next Run" : {
 
     },
@@ -104,6 +107,9 @@
 
     },
     "The app shuts down the current counter before opening Configuration." : {
+
+    },
+    "The counter is closed and the app can quit." : {
 
     },
     "The counter is offline. Choose or seed storage, then start a fresh runtime." : {

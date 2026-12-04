@@ -12,6 +12,12 @@ Some changes need exclusive access to the app’s data. To switch libraries or r
 
 AppLifecycle coordinates these transitions across the app. It supplies default views for startup, configuration and failure, and apps can provide their own.
 
+### Phases and transitions
+
+![Vertical lifecycle diagram from before launch to process exit, including startup, shutdown, repair and retry.](Extras/Documentation/lifecycle-phases.svg)
+
+Configuration opens on request or after a startup failure once any runtime resources are released. A shutdown retry continues to the pending destination. An orderly exit leaves the lifecycle stopped once cleanup finishes. The process can also exit from any phase.
+
 ### Getting started
 
 Keep one `AppLifecycle` at the app root. It coordinates launch and transitions. Its factory creates an `AppRuntime`, which owns the services and observable state for one run.
@@ -94,7 +100,7 @@ AppDependencyManager.shared.add {
 }
 ```
 
-`runningRuntime()` returns at once while running and otherwise waits through launch, startup and shutdown. Requested configuration throws `AppLifecycleError.configurationMode`. Pass `waitingThroughConfiguration: true` when the caller can wait for the host to start a fresh run, such as an App Intent arriving during a scheduled library switch. Both forms throw the underlying error on startup or shutdown failure and `CancellationError` when the caller is cancelled. Use the runtime for the work at hand because it can shut down later.
+`runningRuntime()` returns at once while running and otherwise waits through launch, startup and shutdown. Requested configuration throws `AppLifecycleError.configurationMode`. Pass `waitingThroughConfiguration: true` when the caller can wait for the host to start a fresh run, such as an App Intent arriving during a scheduled library switch. Both forms throw the underlying error on startup or shutdown failure, `AppLifecycleError.stopped` once the lifecycle has prepared for exit, and `CancellationError` when the caller is cancelled. Use the runtime for the work at hand because it can shut down later.
 
 Phase observers can request transitions from inside their change notification, for example entering configuration as soon as a run starts. The request is checked against the phase being published and takes effect after the current notification finishes.
 
@@ -104,6 +110,28 @@ Phase observers can request transitions from inside their change notification, f
 - Keep the factory cheap and put resource loading in the runtime's asynchronous `startup()`. The factory runs synchronously when a run begins and must avoid calling back into the lifecycle. Return early services through `startupContext` for the startup view. The context defaults to `Void` and must be `Sendable`. A main-actor-isolated class works for mutable early services.
 - Use `rootView(running:startup:configuration:shutdown:shutdownFailure:)` to supply the phase views. The configuration builder receives an `AppLifecycleConfigurationReason` and an action to start a fresh runtime. If the reason carries a startup error, explain it and offer retry alongside any repair controls. The shutdown failure builder receives the shutdown failure and an action to retry cleanup on the same runtime.
 - Call `enterConfiguration()` to withdraw and shut down the runtime. Call `startRunning()` from configuration after changing settings or completing repair. Call `restart()` from a running app to apply a setting or reload without showing configuration. Shutdown always completes before the factory builds a replacement. If shutdown fails, `retryShutdown()` continues to the original destination once cleanup succeeds.
+
+### Quitting gracefully
+
+Call `try await lifecycle.prepareToExit()` from the app host before allowing the process to quit. The lifecycle withdraws the runtime and waits for its shutdown hook. If startup is still in progress, it settles first and the runtime goes straight to shutdown. A quit request during teardown takes precedence over configuration or restart. When cleanup succeeds, the lifecycle stays in `.stopped`. Before launch or in configuration, it stops immediately because there is no active runtime. Finish any work owned by the host before allowing process exit.
+
+If cleanup fails, the method throws the shutdown error and leaves the lifecycle in `.shutdownFailed`. The host can cancel the quit, then let the user retry. Calling `prepareToExit()` again retries cleanup on the same runtime. Concurrent callers share the attempt, and cancelling an individual waiter leaves cleanup running.
+
+On macOS, the app delegate can defer a normal quit until cleanup completes. This example assumes the delegate already has access to the lifecycle.
+
+```swift
+func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+  Task { @MainActor in
+    do {
+      try await lifecycle.prepareToExit()
+      sender.reply(toApplicationShouldTerminate: true)
+    } catch {
+      sender.reply(toApplicationShouldTerminate: false)
+    }
+  }
+  return .terminateLater
+}
+```
 
 ### Secondary scenes and commands
 
@@ -184,6 +212,7 @@ This package was previously called `Application`. Depend on `AppLifecycle` and r
 
 ### Updating from AppLifecycle 2.x
 
+- Handle the new `.stopped` case in exhaustive switches over `Phase` or `Phase.Kind`. It indicates that the host can finish quitting.
 - If you use a custom `StartupContext`, make it `Sendable`. Annotate a mutable context owned by the main actor with `@MainActor`.
 - Match `.configuration(.startupFailed(let error))` for a startup failure. The same phase represents explicit configuration as `.configuration(.requested)`. `phase.isConfiguration` is true for both.
 - Update configuration builders to accept `{ reason, start in … }`. Move startup failure presentation into this builder.

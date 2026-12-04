@@ -38,6 +38,7 @@ struct CounterPhaseHeader: View {
       case .configuration(.requested): "Configuration"
       case .configuration(.startupFailed): "Startup Failed"
       case .shutdownFailed: "Shutdown Failed"
+      case .stopped: "Stopped"
     }
   }
 
@@ -48,6 +49,7 @@ struct CounterPhaseHeader: View {
       case .starting: "arrow.clockwise"
       case .running: "checkmark.circle"
       case .shuttingDown: "stop.circle"
+      case .stopped: "checkmark.circle"
       case .configuration(.requested): "slider.horizontal.3"
       case .configuration(.startupFailed), .shutdownFailed: "exclamationmark.triangle"
     }
@@ -70,6 +72,8 @@ struct CounterPhaseHeader: View {
         "Retry startup or change storage before trying again."
       case .shutdownFailed:
         "Shutdown must finish before you can change storage or start a new counter."
+      case .stopped:
+        "The counter is closed and the app can quit."
     }
   }
 }

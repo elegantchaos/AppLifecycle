@@ -3,6 +3,7 @@
 ## 2026-12-04
 
 - [Unify Startup Failure and Repair](2026-12-04-startup-recovery.md) routes failed startup into configuration after cleanup and renames the counter app to Example.
+- [Prepare the Runtime for Orderly Exit](2026-12-04-orderly-exit.md) adds a host-awaited stop and documents the process exit boundary.
 
 ## 2026-11-27
 

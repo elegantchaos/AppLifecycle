@@ -1,0 +1,95 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="795" viewBox="0 0 960 795" role="img" aria-labelledby="title description">
+  <title id="title">AppLifecycle phases and transitions</title>
+  <desc id="description">Before launch, the app is idle. A normal launch enters Starting. A configuration launch or a failed runtime factory opens Configuration. Starting moves to Running when startup succeeds, or to Shutting Down if startup fails or an exit is requested. Running enters Shutting Down to configure, restart or prepare to exit. Successful shutdown opens Configuration for a configuration request or a failed startup, or starts a fresh runtime for a restart. A restart whose factory throws opens Configuration with the error. Failed shutdown enters Shutdown Failed. Retrying returns to Shutting Down with the same destination. Starting or retrying from Configuration enters Starting once the runtime factory succeeds. If the factory throws, Configuration shows the error again. When the host prepares to exit, successful cleanup reaches Stopped. Before launch or while in Configuration, exit preparation goes straight to Stopped. The host can then exit normally. The process can also exit from any phase.</desc>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" markerWidth="10" markerHeight="10" refX="9" refY="5" orient="auto" markerUnits="userSpaceOnUse">
+      <path d="M0 0L10 5L0 10Z" fill="#425871"/>
+    </marker>
+  </defs>
+
+  <rect x="1" y="1" width="958" height="793" rx="20" fill="#f7f9fc" stroke="#c5cfdd" stroke-width="2"/>
+
+  <g fill="none" stroke="#425871" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow)">
+    <path d="M480 76V151"/>
+    <path d="M380 53H161Q151 53 151 63V320"/>
+    <path d="M480 205V288"/>
+    <path d="M390 195H360Q350 195 350 205V455Q350 465 360 465H380"/>
+    <path d="M480 342V457"/>
+    <path d="M557 457V446Q557 436 567 436H655Q665 436 665 426V188Q665 178 655 178H570"/>
+    <path d="M380 502H161Q151 502 151 492V386"/>
+    <path d="M262 336H297Q307 336 307 326V188Q307 178 317 178H390"/>
+    <path d="M580 486H693"/>
+    <path d="M693 504H580"/>
+    <path d="M74 386V413Q74 423 84 423H97Q107 423 107 413V386"/>
+    <path d="M480 513V570"/>
+    <path d="M397 39H28Q18 39 18 49V586Q18 596 28 596H390"/>
+  </g>
+
+  <path d="M37 352H18" fill="none" stroke="#425871" stroke-width="2.5"/>
+  <path d="M480 622V700" fill="none" stroke="#425871" stroke-width="2.5" stroke-dasharray="4 4" marker-end="url(#arrow)"/>
+
+  <g font-family="system-ui, -apple-system, sans-serif" text-anchor="middle">
+    <g fill="#263c54" font-size="17">
+      <text x="494" y="119" text-anchor="start">Launch normally</text>
+      <text x="165" y="104" text-anchor="start">
+        <tspan x="165">Launch in configuration</tspan>
+        <tspan x="165" dy="23">or the runtime factory fails</tspan>
+      </text>
+      <text x="494" y="254" text-anchor="start">Startup succeeds</text>
+      <text x="363" y="236" text-anchor="start">
+        <tspan x="363">Startup fails</tspan>
+        <tspan x="363" dy="23">or quit</tspan>
+      </text>
+      <text x="494" y="389" text-anchor="start">
+        <tspan x="494">Enter configuration</tspan>
+        <tspan x="494" dy="23">restart or quit</tspan>
+      </text>
+      <text x="681" y="198" text-anchor="start">
+        <tspan x="681">Cleanup succeeds</tspan>
+        <tspan x="681" dy="23">for a restart</tspan>
+      </text>
+      <text x="265" y="490">Cleanup succeeds</text>
+      <text x="265" y="527">or restart factory fails</text>
+      <text x="292" y="227" text-anchor="end">
+        <tspan x="292">Start or</tspan>
+        <tspan x="292" dy="23">retry startup</tspan>
+      </text>
+      <text x="636" y="474">Fails</text>
+      <text x="636" y="536">Retry shutdown</text>
+      <text x="90" y="449">Factory fails</text>
+      <text x="494" y="554" text-anchor="start">Cleanup succeeds for exit</text>
+      <text x="202" y="582">Prepare to exit with no runtime</text>
+      <text x="494" y="666" text-anchor="start">Host exits</text>
+      <text x="480" y="775">The process can also exit from any phase</text>
+    </g>
+
+    <g fill="#e9f0f9" stroke="#6983a2" stroke-width="2">
+      <rect x="390" y="151" width="180" height="54" rx="12"/>
+      <rect x="390" y="288" width="180" height="54" rx="12"/>
+      <rect x="380" y="457" width="200" height="56" rx="12"/>
+      <rect x="390" y="570" width="180" height="52" rx="12"/>
+    </g>
+    <rect x="37" y="320" width="225" height="66" rx="12" fill="#e4f2ed" stroke="#588576" stroke-width="2"/>
+    <rect x="693" y="457" width="220" height="56" rx="12" fill="#fbeedc" stroke="#a77a44" stroke-width="2"/>
+
+    <g fill="#263c54">
+      <rect x="380" y="28" width="200" height="48" rx="24"/>
+      <rect x="380" y="701" width="200" height="48" rx="24"/>
+    </g>
+
+    <g fill="#142942" font-size="20" font-weight="650">
+      <text x="480" y="185">Starting</text>
+      <text x="480" y="322">Running</text>
+      <text x="480" y="492">Shutting Down</text>
+      <text x="480" y="603">Stopped</text>
+      <text x="149.5" y="350">Configuration</text>
+      <text x="803" y="492">Shutdown Failed</text>
+    </g>
+    <text x="149.5" y="372" fill="#285649" font-size="15">Settings or repair</text>
+
+    <g fill="#ffffff" font-size="19" font-weight="650">
+      <text x="480" y="59">Before launch</text>
+      <text x="480" y="732">Process exited</text>
+    </g>
+  </g>
+</svg>
