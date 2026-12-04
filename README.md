@@ -6,7 +6,7 @@
 
 ### Motivation
 
-A SwiftUI app should show a responsive interface while it opens its database and starts its services. A shoebox app, for example, already knows which library to open at launch. AppLifecycle lets it show a startup view immediately and hands the main windows, Settings and commands a ready runtime once startup succeeds. If startup fails, the app can explain what happened and offer a retry.
+A SwiftUI app should show a responsive interface while it opens its database and starts its services. A shoebox app, for example, already knows which library to open at launch. AppLifecycle lets it show a startup view immediately and hands the main windows, Settings and commands a ready runtime once startup succeeds. If startup fails, the app opens configuration after cleanup so people can repair the problem or retry.
 
 Some changes need exclusive access to the app’s data. To switch libraries or repair a database, the app can launch in configuration mode before opening its normal services, or enter configuration once those services have shut down. When the work is done, it starts a fresh runtime in the same process. It can also restart directly to apply a setting or reload.
 
@@ -43,7 +43,7 @@ struct ExampleApp: App {
 }
 ```
 
-Implement `startup()` if there is work to finish before showing the running view; it is optional. Every runtime declares its teardown. Implement `shutdown()` when the runtime starts tasks, observers or subscriptions, or opens stores, and conform to `AppRuntimeWithoutTeardown` only when dropping the runtime ends everything it started. Both hooks accept nonthrowing implementations. The package ships no user-facing text. Its default views are symbols only: `DefaultProgressView` before launch and while starting and shutting down, `DefaultConfigurationView` with a play button, and `DefaultFailureView` with a warning triangle and a retry button. They suit apps with nothing to say during those phases; an app with a real startup, configuration or failure story supplies its own views. Configuration is entered only when the app requests it.
+Implement `startup()` if there is work to finish before showing the running view; it is optional. Every runtime declares its teardown. Implement `shutdown()` when the runtime starts tasks, observers or subscriptions, or opens stores, and conform to `AppRuntimeWithoutTeardown` only when dropping the runtime ends everything it started. Both hooks accept nonthrowing implementations. The package ships no user-facing text. Its default views are symbols only: `DefaultProgressView` before launch and while starting and shutting down, `DefaultConfigurationView` with a play button, and `DefaultFailureView` with a warning triangle and a retry button. They suit apps with nothing to say during those phases; an app with a real startup, configuration or failure story supplies its own views. After startup fails and cleanup succeeds, the default configuration presentation shows the warning and retry controls.
 
 ### Shutdown and ownership
 
@@ -94,7 +94,7 @@ AppDependencyManager.shared.add {
 }
 ```
 
-`runningRuntime()` returns at once while running and otherwise waits through launch, startup and shutdown. Configuration normally throws `AppLifecycleError.configurationMode`. Pass `waitingThroughConfiguration: true` when the caller can wait for the host to start a fresh run, such as an App Intent arriving during repair. Both forms throw the underlying error on startup or shutdown failure and `CancellationError` when the caller is cancelled. Use the runtime for the work at hand because it can shut down later.
+`runningRuntime()` returns at once while running and otherwise waits through launch, startup and shutdown. Requested configuration throws `AppLifecycleError.configurationMode`. Pass `waitingThroughConfiguration: true` when the caller can wait for the host to start a fresh run, such as an App Intent arriving during a scheduled library switch. Both forms throw the underlying error on startup or shutdown failure and `CancellationError` when the caller is cancelled. Use the runtime for the work at hand because it can shut down later.
 
 Phase observers can request transitions from inside their change notification, for example entering configuration as soon as a run starts. The request is checked against the phase being published and takes effect after the current notification finishes.
 
@@ -102,7 +102,7 @@ Phase observers can request transitions from inside their change notification, f
 
 - Call `launch()` for normal startup or `launch(in: .configuration)` to open configuration mode before the factory runs. `LaunchMode.requested(arguments:)` recognises `--configuration`. The app handles platform-specific input such as holding Shift on macOS.
 - Keep the factory cheap and put resource loading in the runtime's asynchronous `startup()`. The factory runs synchronously when a run begins and must avoid calling back into the lifecycle. Return early services through `startupContext` for the startup view. The context defaults to `Void` and must be `Sendable`. A main-actor-isolated class works for mutable early services.
-- Use `rootView(running:startup:configuration:shutdown:failure:)` to supply the phase views. The configuration builder receives a start action. The failure builder receives the failure, a retry action and an enter-configuration action. Offer the latter on `.startup`, when cleanup has succeeded. On `.shutdown`, offer retry to finish cleanup on the same runtime.
+- Use `rootView(running:startup:configuration:shutdown:shutdownFailure:)` to supply the phase views. The configuration builder receives an `AppLifecycleConfigurationReason` and an action to start a fresh runtime. If the reason carries a startup error, explain it and offer retry alongside any repair controls. The shutdown failure builder receives the shutdown failure and an action to retry cleanup on the same runtime.
 - Call `enterConfiguration()` to withdraw and shut down the runtime. Call `startRunning()` from configuration after changing settings or completing repair. Call `restart()` from a running app to apply a setting or reload without showing configuration. Shutdown always completes before the factory builds a replacement. If shutdown fails, `retryShutdown()` continues to the original destination once cleanup succeeds.
 
 ### Secondary scenes and commands
@@ -167,7 +167,9 @@ final class LibraryHost {
 }
 ```
 
-The [TestApplication Xcode project](Extras/TestApplication/TestApplication.xcodeproj) demonstrates the flow with a counter. Launch with `--configuration` or hold Shift when launching on macOS. Use **Slow Down Transitions** to see the startup and shutdown screens as the phase header changes. From a running app, use **Configure Counter…** below the counter or in the macOS app menu. Pick **Temporary** or **Saved**, optionally use **Seed to 10**, then click **Start Counter**. The running view shows which backend opened and the observed count. The configuration screen shows which backend acknowledged shutdown. Add `--slow-startup` to allow time to change **Show Observed Count** on the startup screen and see the same display setting take effect after the counter opens.
+The [Example Xcode project](Extras/Example/Example.xcodeproj) demonstrates the flow with a counter. Launch with `--configuration` or hold Shift when launching on macOS. Use **Slow Down Transitions** to see the startup and shutdown screens as the phase header changes. From a running app, use **Configure Counter…** below the counter or in the macOS app menu. Pick **Temporary** or **Saved**, optionally use **Seed to 10**, then click **Start Counter**. The running view shows which backend opened and the observed count. The configuration screen shows which backend acknowledged shutdown. Add `--slow-startup` to allow time to change **Show Observed Count** on the startup screen and see the same display setting take effect after the counter opens.
+
+Add `--fail-startup` to open the repair screen on the first startup attempt. The screen shows the error alongside the storage controls. Choose a different backend or retry with the current one using **Retry Startup**.
 
 ### Migrating from Application 1.x
 
@@ -177,12 +179,15 @@ This package was previously called `Application`. Depend on `AppLifecycle` and r
 1. Make the old engine's service graph an `AppRuntime`. Move cheap initialization into its initializer or factory, return early services from `startupContext`, and load the remaining services in `startup()`. Implement `shutdown()` so it can clean up a partially started runtime and retry after a teardown failure. A runtime that genuinely owns no work conforms to `AppRuntimeWithoutTeardown` instead; there is no silent default.
 2. Keep one `AppLifecycle` at the app root and supply a factory that creates a fresh runtime. Replace `standardLoop()` with `launch()` and use `lifecycle.phase` in place of the old engine state and startup task.
 3. Apply the old startup and running injectors inside the corresponding `rootView` builders. Use the same phase to gate other windows, settings, and commands that depend on the running services.
-4. Give the failure view actions appropriate to the failed operation. After startup fails and cleanup succeeds, `startRunning()` retries with a fresh instance. If teardown itself fails, `retryShutdown()` finishes cleanup on the same instance. Handle errors from ordinary running commands in the app's own error presentation.
+4. Handle startup errors in the configuration view. Its start action retries with a fresh runtime. The shutdown failure view offers `retryShutdown()` to finish cleanup on the same instance. Handle errors from ordinary running commands in the app's own error presentation.
 5. The change-monitoring helpers, `onChange(of:perform:)`, `onNotification(named:object:perform:)`, `UserDefaults.onChange(initial:_:)` and their tokens, moved to [ChangeMonitoring](https://github.com/elegantchaos/ChangeMonitoring). Depend on that package where they are used, and store every `ObservationToken` that `onChange(of:perform:)` returns: in 1.x a discarded token kept observing, but it now stops as soon as it is released, and the compiler flags calls that ignore it.
 
-### Updating from AppLifecycle 2.0
+### Updating from AppLifecycle 2.x
 
-A custom `StartupContext` now needs to be `Sendable`. For a mutable context owned by the main actor, annotate its type with `@MainActor`. Existing two-argument failure builders and calls to `runningRuntime()` still work.
+- If you use a custom `StartupContext`, make it `Sendable`. Annotate a mutable context owned by the main actor with `@MainActor`.
+- Match `.configuration(.startupFailed(let error))` for a startup failure. The same phase represents explicit configuration as `.configuration(.requested)`. `phase.isConfiguration` is true for both.
+- Update configuration builders to accept `{ reason, start in … }`. Move startup failure presentation into this builder.
+- Match `.shutdownFailed(let failure)` for a teardown failure, and supply `shutdownFailure: { failure, retry in … }` to customise its presentation. The builder receives an `AppLifecycleShutdownFailure`, which carries the shutdown error and any original startup error.
 
 ## Project records
 

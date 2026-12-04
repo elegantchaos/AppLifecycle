@@ -35,9 +35,9 @@ struct CounterPhaseHeader: View {
       case .starting: "Starting"
       case .running: "Running"
       case .shuttingDown: "Shutting Down"
-      case .configuration: "Configuration"
-      case .failed(.startup): "Startup Failed"
-      case .failed(.shutdown): "Shutdown Failed"
+      case .configuration(.requested): "Configuration"
+      case .configuration(.startupFailed): "Startup Failed"
+      case .shutdownFailed: "Shutdown Failed"
     }
   }
 
@@ -48,8 +48,8 @@ struct CounterPhaseHeader: View {
       case .starting: "arrow.clockwise"
       case .running: "checkmark.circle"
       case .shuttingDown: "stop.circle"
-      case .configuration: "slider.horizontal.3"
-      case .failed: "exclamationmark.triangle"
+      case .configuration(.requested): "slider.horizontal.3"
+      case .configuration(.startupFailed), .shutdownFailed: "exclamationmark.triangle"
     }
   }
 
@@ -64,17 +64,17 @@ struct CounterPhaseHeader: View {
         "The counter is open and its services are ready."
       case .shuttingDown:
         "The current runtime is closing the counter and stopping observation."
-      case .configuration:
+      case .configuration(.requested):
         "The counter is offline. Choose or seed storage, then start a fresh runtime."
-      case .failed(.startup):
-        "Retry startup or open Configuration to change storage."
-      case .failed(.shutdown):
+      case .configuration(.startupFailed):
+        "Retry startup or change storage before trying again."
+      case .shutdownFailed:
         "Shutdown must finish before you can change storage or start a new counter."
     }
   }
 }
 
 #Preview {
-  CounterPhaseHeader(phase: .configuration)
+  CounterPhaseHeader(phase: .configuration(.requested))
     .padding()
 }

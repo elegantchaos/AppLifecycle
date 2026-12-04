@@ -59,7 +59,7 @@ struct AppLifecycleTests {
     lifecycle.launch(in: .configuration)
     lifecycle.launch()
 
-    guard case .configuration = lifecycle.phase else {
+    guard case .configuration(.requested) = lifecycle.phase else {
       Issue.record("Expected configuration mode after an explicit configuration launch")
       return
     }
@@ -164,7 +164,7 @@ struct AppLifecycleTests {
 
     complete.finish()
     await shutdown.value
-    guard case .configuration = lifecycle.phase else {
+    guard case .configuration(.requested) = lifecycle.phase else {
       Issue.record("Expected configuration mode after shutdown")
       return
     }
@@ -204,11 +204,12 @@ struct AppLifecycleTests {
     lifecycle.enterConfiguration()
     let shutdown = try #require(lifecycle.transitionTask)
     await shutdown.value
-    guard case .failed(.shutdown(let error, nil)) = lifecycle.phase else {
+    guard case .shutdownFailed(let failure) = lifecycle.phase else {
       Issue.record("Expected shutdown failure to block configuration mode")
       return
     }
-    #expect(error as? LifecycleTestRuntime.Failure == .shutdown)
+    #expect(failure.error as? LifecycleTestRuntime.Failure == .shutdown)
+    #expect(failure.startupError == nil)
     lifecycle.startRunning()
     lifecycle.enterConfiguration()
     #expect(lifecycle.transitionTask == nil)
@@ -216,7 +217,7 @@ struct AppLifecycleTests {
     lifecycle.retryShutdown()
     let retry = try #require(lifecycle.transitionTask)
     await retry.value
-    guard case .configuration = lifecycle.phase else {
+    guard case .configuration(.requested) = lifecycle.phase else {
       Issue.record("Expected configuration mode after successful shutdown retry")
       return
     }
@@ -245,12 +246,12 @@ struct AppLifecycleTests {
     #expect(shutdowns == 1)
 
     if shutdownFails {
-      guard case .failed(.shutdown(let error, let startupError)) = lifecycle.phase else {
+      guard case .shutdownFailed(let failure) = lifecycle.phase else {
         Issue.record("Expected failure while cleaning up partial startup")
         return
       }
-      #expect(error as? LifecycleTestRuntime.Failure == .shutdown)
-      #expect(startupError as? LifecycleTestRuntime.Failure == .startup)
+      #expect(failure.error as? LifecycleTestRuntime.Failure == .shutdown)
+      #expect(failure.startupError as? LifecycleTestRuntime.Failure == .startup)
       lifecycle.startRunning()
       lifecycle.enterConfiguration()
       #expect(lifecycle.transitionTask == nil)
@@ -261,17 +262,12 @@ struct AppLifecycleTests {
       #expect(shutdowns == 2)
     }
 
-    guard case .failed(.startup(let error)) = lifecycle.phase else {
-      Issue.record("Expected startup failure after cleanup")
+    guard case .configuration(.startupFailed(let error)) = lifecycle.phase else {
+      Issue.record("Expected configuration with the startup error after cleanup")
       return
     }
     #expect(error as? LifecycleTestRuntime.Failure == .startup)
-
-    lifecycle.enterConfiguration()
-    guard case .configuration = lifecycle.phase else {
-      Issue.record("Expected configuration mode after a cleaned-up startup failure")
-      return
-    }
+    #expect(lifecycle.phase.isConfiguration)
   }
 
   /// Launch constructs the runtime before returning, so the startup view is the first view with app services.
@@ -309,27 +305,31 @@ struct AppLifecycleTests {
     }
   #endif
 
-  /// The failure builder supplies an action that enters configuration after startup fails.
+  /// Configuration receives the original error and can retry startup.
   @Test
-  func failureBuilderCanEnterConfiguration() throws {
-    let lifecycle = AppLifecycle<LifecycleTestRuntime> { throw LifecycleTestRuntime.Failure.startup }
-    var configure: (@MainActor () -> Void)?
+  func configurationBuilderCanRetryStartup() async throws {
+    var attempts = 0
+    let lifecycle = AppLifecycle {
+      attempts += 1
+      if attempts == 1 { throw LifecycleTestRuntime.Failure.startup }
+      return LifecycleTestRuntime(configuration: 0)
+    }
+    var start: (@MainActor () -> Void)?
 
-    /// Captures the action the failure view would give its button.
-    func capture(_ action: @escaping @MainActor () -> Void) -> EmptyView {
-      configure = action
+    /// Checks the context and captures the action the repair screen would use.
+    func capture(_ reason: AppLifecycleConfigurationReason, _ action: @escaping @MainActor () -> Void) -> EmptyView {
+      #expect(reason.startupError as? LifecycleTestRuntime.Failure == .startup)
+      start = action
       return EmptyView()
     }
 
     lifecycle.launch()
-    _ = lifecycle.rootView(
-      running: { _ in EmptyView() },
-      startup: { _ in EmptyView() },
-      failure: { _, _, enterConfiguration in capture(enterConfiguration) }
-    )
-    let enterConfiguration = try #require(configure)
-    enterConfiguration()
-    #expect(lifecycle.phase.isConfiguration)
+    _ = lifecycle.rootView(running: { _ in EmptyView() }, configuration: capture)
+
+    let retry = try #require(start)
+    retry()
+    _ = try await lifecycle.runningRuntime()
+    #expect(attempts == 2)
   }
 
   /// A factory failure can be retried without shutting down a runtime.
@@ -343,7 +343,7 @@ struct AppLifecycleTests {
     }
 
     lifecycle.launch()
-    guard case .failed(.startup(let error)) = lifecycle.phase else {
+    guard case .configuration(.startupFailed(let error)) = lifecycle.phase else {
       Issue.record("Expected the runtime factory failure as soon as launch returns")
       return
     }
@@ -401,8 +401,8 @@ struct AppLifecycleTests {
     await initialStartup.value
 
     #expect(failedRuntime == nil)
-    guard case .failed(.startup) = lifecycle.phase else {
-      Issue.record("Expected a startup failure after cleanup")
+    guard case .configuration(.startupFailed) = lifecycle.phase else {
+      Issue.record("Expected configuration after cleanup")
       return
     }
 
@@ -452,7 +452,7 @@ struct AppLifecycleTests {
 
     #expect(reentry.didRun)
     #expect(shutdowns == 1)
-    guard case .configuration = lifecycle.phase else {
+    guard case .configuration(.requested) = lifecycle.phase else {
       Issue.record("Expected configuration mode after one shutdown")
       return
     }
@@ -486,7 +486,7 @@ struct AppLifecycleTests {
 
     #expect(reentry.didRun)
     #expect(shutdowns == 1)
-    guard case .configuration = lifecycle.phase else {
+    guard case .configuration(.requested) = lifecycle.phase else {
       Issue.record("Expected the observer's configuration request to follow startup")
       return
     }
@@ -510,7 +510,7 @@ struct AppLifecycleTests {
     lifecycle.enterConfiguration()
     let shutdown = try #require(lifecycle.transitionTask)
     await shutdown.value
-    guard case .configuration = lifecycle.phase else {
+    guard case .configuration(.requested) = lifecycle.phase else {
       Issue.record("Expected a runtime with no shutdown hook to stop")
       return
     }
@@ -535,7 +535,7 @@ struct AppLifecycleTests {
     _ = lifecycle.rootView(
       running: { _ in Text("Ready") },
       startup: { _ in Text("Starting") },
-      failure: { _, retry in Button("Retry", action: retry) }
+      shutdownFailure: { _, retry in Button("Retry", action: retry) }
     )
 
     lifecycle.enterConfiguration()

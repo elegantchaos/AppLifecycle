@@ -44,15 +44,15 @@ struct RunningRuntimeTests {
   }
 
   /// A request made while startup is failing throws the startup error once cleanup finishes.
-  @Test
-  func throwsStartupFailure() async {
+  @Test(arguments: [false, true])
+  func throwsStartupFailure(waitingThroughConfiguration: Bool) async {
     let lifecycle = AppLifecycle {
       LifecycleTestRuntime(configuration: 0, onStartup: { throw LifecycleTestRuntime.Failure.startup })
     }
     lifecycle.launch()
 
     await #expect(throws: LifecycleTestRuntime.Failure.startup) {
-      try await lifecycle.runningRuntime()
+      try await lifecycle.runningRuntime(waitingThroughConfiguration: waitingThroughConfiguration)
     }
   }
 

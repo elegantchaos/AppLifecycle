@@ -8,8 +8,8 @@ import SwiftUI
 /// Shows a warning symbol and a retry control when startup or shutdown fails.
 ///
 /// The symbols' system accessibility descriptions name them, so the package
-/// ships no user-facing text. Apps that want to explain the failure supply
-/// their own view, which receives the failure and the same retry action.
+/// ships no user-facing text. Apps can supply their own configuration or shutdown
+/// failure view to explain the failure and offer the appropriate retry action.
 public struct DefaultFailureView: View {
   /// Retries the failed operation.
   private let retry: @MainActor () -> Void

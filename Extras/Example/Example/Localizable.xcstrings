@@ -49,7 +49,7 @@
     "Retry Startup" : {
 
     },
-    "Retry startup or open Configuration to change storage." : {
+    "Retry startup or change storage before trying again." : {
 
     },
     "Running" : {
@@ -86,6 +86,9 @@
 
     },
     "Startup Failed" : {
+
+    },
+    "Startup failed for this demonstration." : {
 
     },
     "Storage" : {

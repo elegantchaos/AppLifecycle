@@ -77,14 +77,14 @@ public final class AppLifecycle<Runtime: AppRuntime> {
   /// handlers, that may run before startup finishes. A request made before
   /// launch waits for the host to launch. It throws the error that stopped the
   /// runtime if startup or shutdown fails, `AppLifecycleError.configurationMode`
-  /// in configuration mode, and `CancellationError` if the caller is cancelled.
+  /// in requested configuration mode, and `CancellationError` if the caller is cancelled.
   /// The runtime can later shut down, so use it for the work at hand rather
   /// than keeping it.
   public func runningRuntime() async throws -> Runtime {
     try await runningRuntime(waitingThroughConfiguration: false)
   }
 
-  /// Returns the running runtime, optionally remaining suspended during configuration.
+  /// Returns the running runtime, optionally remaining suspended during requested configuration.
   ///
   /// With `waitingThroughConfiguration` enabled, a caller may wait until the host starts
   /// another run. Startup and shutdown failures still throw the underlying error.
@@ -95,8 +95,10 @@ public final class AppLifecycle<Runtime: AppRuntime> {
       switch committedPhase {
         case .running(let runtime, _):
           return runtime
-        case .failed(let failure):
+        case .shutdownFailed(let failure):
           throw failure.error
+        case .configuration(.startupFailed(let error)):
+          throw error
         case .configuration where !waitingThroughConfiguration:
           throw AppLifecycleError.configurationMode
         case .idle, .starting, .shuttingDown, .configuration:
@@ -115,7 +117,7 @@ public final class AppLifecycle<Runtime: AppRuntime> {
       case .normal:
         beginStartup()
       case .configuration:
-        publish(.configuration)
+        publish(.configuration(.requested))
     }
   }
 
@@ -124,17 +126,12 @@ public final class AppLifecycle<Runtime: AppRuntime> {
   /// Does nothing in any other phase, so a repeated or late request, such as a
   /// second click on a start button, is safe.
   public func startRunning() {
-    guard !isReentryFromFactory() else { return }
+    guard !isReentryFromFactory(), case .configuration = committedPhase else { return }
 
-    switch committedPhase {
-      case .configuration, .failed(.startup):
-        beginStartup()
-      default:
-        break
-    }
+    beginStartup()
   }
 
-  /// Requests configuration mode from a running app or after a cleaned-up startup failure.
+  /// Requests configuration mode from a running app.
   ///
   /// From a running app, this withdraws the runtime immediately and schedules
   /// shutdown. A command handled by the old runtime can submit the request and
@@ -143,16 +140,9 @@ public final class AppLifecycle<Runtime: AppRuntime> {
   /// Does nothing in any other phase, so a request made while a transition is
   /// already under way, such as a menu command during shutdown, is safe.
   public func enterConfiguration() {
-    guard !isReentryFromFactory() else { return }
+    guard !isReentryFromFactory(), case .running(let runtime, _) = committedPhase else { return }
 
-    switch committedPhase {
-      case .running(let runtime, _):
-        beginShutdown(of: runtime, destination: .configuration)
-      case .failed(.startup):
-        publish(.configuration)
-      default:
-        break
-    }
+    beginShutdown(of: runtime, destination: .configuration(.requested))
   }
 
   /// Withdraws the current runtime and starts a fresh run once shutdown succeeds.
@@ -169,7 +159,7 @@ public final class AppLifecycle<Runtime: AppRuntime> {
   ///
   /// Does nothing unless shutdown has failed, so repeated requests are safe.
   public func retryShutdown() {
-    guard !isReentryFromFactory(), case .failed(.shutdown) = committedPhase, let pendingShutdown else { return }
+    guard !isReentryFromFactory(), case .shutdownFailed = committedPhase, let pendingShutdown else { return }
 
     beginShutdown(of: pendingShutdown.runtime, destination: pendingShutdown.destination)
   }
@@ -197,7 +187,7 @@ public final class AppLifecycle<Runtime: AppRuntime> {
       defer { isConstructing = false }
       runtime = try makeRuntime()
     } catch {
-      publish(.failed(.startup(error)))
+      publish(.configuration(.startupFailed(error)))
       return
     }
 
@@ -208,7 +198,7 @@ public final class AppLifecycle<Runtime: AppRuntime> {
         completeTransition(in: .running(runtime, id: UUID()))
       } catch {
         publish(.shuttingDown)
-        await finishShutdown(of: runtime, destination: .startupFailure(error))
+        await finishShutdown(of: runtime, destination: .configuration(.startupFailed(error)))
       }
     }
   }
@@ -227,19 +217,18 @@ public final class AppLifecycle<Runtime: AppRuntime> {
       try await runtime.shutdown()
     } catch {
       pendingShutdown = (runtime, destination)
-      completeTransition(in: .failed(.shutdown(error, startupError: destination.startupError)))
+      let startupError: (any Error)? = if case .configuration(let reason) = destination { reason.startupError } else { nil }
+      completeTransition(in: .shutdownFailed(AppLifecycleShutdownFailure(error: error, startupError: startupError)))
       return
     }
 
     pendingShutdown = nil
     switch destination {
-      case .configuration:
-        completeTransition(in: .configuration)
+      case .configuration(let reason):
+        completeTransition(in: .configuration(reason))
       case .restart:
         transitionTask = nil
         beginStartup()
-      case .startupFailure(let error):
-        completeTransition(in: .failed(.startup(error)))
     }
   }
 
@@ -303,19 +292,10 @@ public final class AppLifecycle<Runtime: AppRuntime> {
   /// What should happen once the runtime releases its resources.
   private enum ShutdownDestination {
     /// Allow the host to configure or repair resources.
-    case configuration
+    case configuration(AppLifecycleConfigurationReason)
 
     /// Start a fresh run immediately.
     case restart
-
-    /// Report a startup failure once partial startup has been cleaned up.
-    case startupFailure(any Error)
-
-    /// The original startup failure, if teardown is cleaning up partial startup.
-    var startupError: (any Error)? {
-      guard case .startupFailure(let error) = self else { return nil }
-      return error
-    }
   }
 
   /// Selects the application's initial destination.
@@ -347,10 +327,10 @@ public final class AppLifecycle<Runtime: AppRuntime> {
     case shuttingDown
 
     /// The app can configure or repair resources independently of any normal runtime.
-    case configuration
+    case configuration(AppLifecycleConfigurationReason)
 
-    /// Startup or shutdown failed.
-    case failed(AppLifecycleFailure)
+    /// Shutdown failed and the previous runtime may still own resources.
+    case shutdownFailed(AppLifecycleShutdownFailure)
 
     /// The runtime available to commands and secondary scenes while running.
     public var runtime: Runtime? {
@@ -369,7 +349,7 @@ public final class AppLifecycle<Runtime: AppRuntime> {
         case .running: .running
         case .shuttingDown: .shuttingDown
         case .configuration: .configuration
-        case .failed: .failed
+        case .shutdownFailed: .shutdownFailed
       }
     }
 
@@ -390,8 +370,8 @@ public final class AppLifecycle<Runtime: AppRuntime> {
       /// The host can configure or repair resources.
       case configuration
 
-      /// Startup or shutdown failed.
-      case failed
+      /// Shutdown failed and the previous runtime may still own resources.
+      case shutdownFailed
     }
   }
 }
