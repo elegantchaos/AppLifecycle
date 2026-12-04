@@ -4,6 +4,7 @@
 // -=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-
 
 import AppLifecycle
+import Foundation
 import SwiftUI
 
 /// Names the current lifecycle phase and explains what is available in it.
@@ -35,9 +36,10 @@ struct CounterPhaseHeader: View {
       case .starting: "Starting"
       case .running: "Running"
       case .shuttingDown: "Shutting Down"
-      case .configuration: "Configuration"
-      case .failed(.startup): "Startup Failed"
-      case .failed(.shutdown): "Shutdown Failed"
+      case .configuration(.requested): "Configuration"
+      case .configuration(.startupFailed): "Startup Failed"
+      case .shutdownFailed: "Shutdown Failed"
+      case .stopped: "Stopped"
     }
   }
 
@@ -48,8 +50,9 @@ struct CounterPhaseHeader: View {
       case .starting: "arrow.clockwise"
       case .running: "checkmark.circle"
       case .shuttingDown: "stop.circle"
-      case .configuration: "slider.horizontal.3"
-      case .failed: "exclamationmark.triangle"
+      case .stopped: "checkmark.circle"
+      case .configuration(.requested): "slider.horizontal.3"
+      case .configuration(.startupFailed), .shutdownFailed: "exclamationmark.triangle"
     }
   }
 
@@ -64,17 +67,24 @@ struct CounterPhaseHeader: View {
         "The counter is open and its services are ready."
       case .shuttingDown:
         "The current runtime is closing the counter and stopping observation."
-      case .configuration:
+      case .configuration(.requested):
         "The counter is offline. Choose or seed storage, then start a fresh runtime."
-      case .failed(.startup):
-        "Retry startup or open Configuration to change storage."
-      case .failed(.shutdown):
+      case .configuration(.startupFailed):
+        "Retry startup or change storage before trying again."
+      case .shutdownFailed:
         "Shutdown must finish before you can change storage or start a new counter."
+      case .stopped:
+        "The counter is closed and the app can quit."
     }
   }
 }
 
-#Preview {
-  CounterPhaseHeader(phase: .configuration)
+#Preview("Configuration") {
+  CounterPhaseHeader(phase: .configuration(.requested))
+    .padding()
+}
+
+#Preview("Shutdown failed") {
+  CounterPhaseHeader(phase: .shutdownFailed(AppLifecycleShutdownFailure(error: CocoaError(.fileWriteUnknown))))
     .padding()
 }

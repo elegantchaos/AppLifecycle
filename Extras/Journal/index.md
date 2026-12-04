@@ -1,5 +1,10 @@
 # Development journal
 
+## 2026-12-04
+
+- [Unify Startup Failure and Repair](2026-12-04-startup-recovery.md) routes failed startup into configuration after cleanup and renames the counter app to Example.
+- [Prepare the Runtime for Orderly Exit](2026-12-04-orderly-exit.md) adds a host-awaited stop and documents the process exit boundary.
+
 ## 2026-11-27
 
 - [Bookish Adoption Improvements](2026-11-27-bookish-adoption.md) adds sendable phases, secondary-scene and recovery helpers, direct restart and opt-in configuration waiting.

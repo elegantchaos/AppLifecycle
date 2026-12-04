@@ -11,13 +11,13 @@
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
-		22C618C02F5704D100A9C6F0 /* TestApplication.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = TestApplication.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		22C618C02F5704D100A9C6F0 /* Example.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Example.app; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
-		22C618C22F5704D100A9C6F0 /* TestApplication */ = {
+		22C618C22F5704D100A9C6F0 /* Example */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
-			path = TestApplication;
+			path = Example;
 			sourceTree = "<group>";
 		};
 /* End PBXFileSystemSynchronizedRootGroup section */
@@ -37,7 +37,7 @@
 		22C618B72F5704D100A9C6F0 = {
 			isa = PBXGroup;
 			children = (
-				22C618C22F5704D100A9C6F0 /* TestApplication */,
+				22C618C22F5704D100A9C6F0 /* Example */,
 				22C618C12F5704D100A9C6F0 /* Products */,
 			);
 			sourceTree = "<group>";
@@ -45,7 +45,7 @@
 		22C618C12F5704D100A9C6F0 /* Products */ = {
 			isa = PBXGroup;
 			children = (
-				22C618C02F5704D100A9C6F0 /* TestApplication.app */,
+				22C618C02F5704D100A9C6F0 /* Example.app */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -53,9 +53,9 @@
 /* End PBXGroup section */
 
 /* Begin PBXNativeTarget section */
-		22C618BF2F5704D100A9C6F0 /* TestApplication */ = {
+		22C618BF2F5704D100A9C6F0 /* Example */ = {
 			isa = PBXNativeTarget;
-			buildConfigurationList = 22C618E12F5704D300A9C6F0 /* Build configuration list for PBXNativeTarget "TestApplication" */;
+			buildConfigurationList = 22C618E12F5704D300A9C6F0 /* Build configuration list for PBXNativeTarget "Example" */;
 			buildPhases = (
 				22C618BC2F5704D100A9C6F0 /* Sources */,
 				22C618BD2F5704D100A9C6F0 /* Frameworks */,
@@ -66,14 +66,14 @@
 			dependencies = (
 			);
 			fileSystemSynchronizedGroups = (
-				22C618C22F5704D100A9C6F0 /* TestApplication */,
+				22C618C22F5704D100A9C6F0 /* Example */,
 			);
-			name = TestApplication;
+			name = Example;
 			packageProductDependencies = (
 				22C618EB2F57054500A9C6F0 /* AppLifecycle */,
 			);
-			productName = TestApplication;
-			productReference = 22C618C02F5704D100A9C6F0 /* TestApplication.app */;
+			productName = Example;
+			productReference = 22C618C02F5704D100A9C6F0 /* Example.app */;
 			productType = "com.apple.product-type.application";
 		};
 /* End PBXNativeTarget section */
@@ -91,7 +91,7 @@
 					};
 				};
 			};
-			buildConfigurationList = 22C618BB2F5704D100A9C6F0 /* Build configuration list for PBXProject "TestApplication" */;
+			buildConfigurationList = 22C618BB2F5704D100A9C6F0 /* Build configuration list for PBXProject "Example" */;
 			developmentRegion = en;
 			hasScannedForEncodings = 0;
 			knownRegions = (
@@ -108,7 +108,7 @@
 			projectDirPath = "";
 			projectRoot = "";
 			targets = (
-				22C618BF2F5704D100A9C6F0 /* TestApplication */,
+				22C618BF2F5704D100A9C6F0 /* Example */,
 			);
 		};
 /* End PBXProject section */
@@ -341,7 +341,7 @@
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
-		22C618BB2F5704D100A9C6F0 /* Build configuration list for PBXProject "TestApplication" */ = {
+		22C618BB2F5704D100A9C6F0 /* Build configuration list for PBXProject "Example" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (
 				22C618DF2F5704D300A9C6F0 /* Debug */,
@@ -350,7 +350,7 @@
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
 		};
-		22C618E12F5704D300A9C6F0 /* Build configuration list for PBXNativeTarget "TestApplication" */ = {
+		22C618E12F5704D300A9C6F0 /* Build configuration list for PBXNativeTarget "Example" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (
 				22C618E22F5704D300A9C6F0 /* Debug */,

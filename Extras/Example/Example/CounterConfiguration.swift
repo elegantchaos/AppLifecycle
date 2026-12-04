@@ -19,6 +19,9 @@ final class CounterConfiguration {
   /// Whether to leave startup and shutdown visible for the demonstration.
   var slowsTransitions = false
 
+  /// Whether to demonstrate a single shutdown failure before releasing resources.
+  var failsNextShutdown = false
+
   /// The last backend whose running service acknowledged shutdown.
   private(set) var lastClosedBackend: CounterBackend?
 

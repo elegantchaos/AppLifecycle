@@ -13,7 +13,12 @@ import SwiftUI
 
 /// Demonstrates startup, offline configuration, and replacing a complete service graph.
 @main
-struct TestApplication: App {
+struct ExampleApp: App {
+  #if os(macOS)
+    /// Coordinates AppKit termination with runtime cleanup.
+    @NSApplicationDelegateAdaptor(ExampleAppDelegate.self) private var appDelegate
+  #endif
+
   /// The demo's process-lifetime storage configuration.
   @State private var configuration: CounterConfiguration
 
@@ -24,12 +29,21 @@ struct TestApplication: App {
   init() {
     let configuration = CounterConfiguration()
     let arguments = ProcessInfo.processInfo.arguments
+    configuration.failsNextShutdown = arguments.contains("--fail-shutdown")
     let startupDelay: Duration? = arguments.contains("--slow-startup") ? .seconds(5) : nil
+    var shouldFailStartup = arguments.contains("--fail-startup")
     let lifecycle = AppLifecycle {
-      configuration.makeRuntime(startupDelay: startupDelay)
+      if shouldFailStartup {
+        shouldFailStartup = false
+        throw DemonstrationStartupError()
+      }
+      return configuration.makeRuntime(startupDelay: startupDelay)
     }
     _configuration = State(initialValue: configuration)
     _lifecycle = State(initialValue: lifecycle)
+    #if os(macOS)
+      appDelegate.observe(lifecycle)
+    #endif
     lifecycle.launch(in: Self.launchMode(arguments: arguments))
   }
 
@@ -58,5 +72,11 @@ struct TestApplication: App {
         }
       }
     #endif
+  }
+
+  /// Simulates a single startup failure so the repair flow can be tried from Xcode.
+  private struct DemonstrationStartupError: LocalizedError {
+    /// The message presented above the example’s repair controls.
+    var errorDescription: String? { String(localized: "Startup failed for this demonstration.") }
   }
 }

@@ -27,33 +27,28 @@ struct CounterPhaseContent: View {
     } startup: { options in
       CounterStartupView()
         .environment(options)
-    } configuration: { start in
+    } configuration: { reason, start in
       VStack(alignment: .leading, spacing: 14) {
+        if let error = reason.startupError {
+          Text(error.localizedDescription)
+        }
         CounterConfigurationView()
           .environment(configuration)
-        Button("Start Counter", action: start)
+        let title: LocalizedStringKey = reason.startupError == nil ? "Start Counter" : "Retry Startup"
+        Button(title, action: start)
           .buttonStyle(.borderedProminent)
           .keyboardShortcut(.defaultAction)
       }
     } shutdown: {
       ProgressView("Waiting for shutdown to finish…")
-    } failure: { failure, retry, enterConfiguration in
-      switch failure {
-        case .startup(let error):
-          VStack(alignment: .leading, spacing: 12) {
-            Text(error.localizedDescription)
-            Button("Retry Startup", action: retry)
-            Button("Configure Counter…", action: enterConfiguration)
-          }
-        case .shutdown(let error, let startupError):
-          VStack(alignment: .leading, spacing: 12) {
-            if let startupError {
-              Text(startupError.localizedDescription)
-                .foregroundStyle(.secondary)
-            }
-            Text(error.localizedDescription)
-            Button("Retry Shutdown", action: retry)
-          }
+    } shutdownFailure: { failure, retry in
+      VStack(alignment: .leading, spacing: 12) {
+        if let startupError = failure.startupError {
+          Text(startupError.localizedDescription)
+            .foregroundStyle(.secondary)
+        }
+        Text(failure.error.localizedDescription)
+        Button("Retry Shutdown", action: retry)
       }
     }
   }

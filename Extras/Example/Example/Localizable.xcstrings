@@ -49,7 +49,7 @@
     "Retry Startup" : {
 
     },
-    "Retry startup or open Configuration to change storage." : {
+    "Retry startup or change storage before trying again." : {
 
     },
     "Running" : {
@@ -66,6 +66,17 @@
     },
     "Shutdown Failed" : {
 
+    },
+    "Shutdown failed for this demonstration." : {
+      "comment" : "Error shown when the optional demo failure interrupts teardown.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Shutdown failed for this demonstration."
+          }
+        }
+      }
     },
     "Shutdown must finish before you can change storage or start a new counter." : {
 
@@ -88,7 +99,13 @@
     "Startup Failed" : {
 
     },
+    "Startup failed for this demonstration." : {
+
+    },
     "Storage" : {
+
+    },
+    "Stopped" : {
 
     },
     "Storage for Next Run" : {
@@ -101,6 +118,9 @@
 
     },
     "The app shuts down the current counter before opening Configuration." : {
+
+    },
+    "The counter is closed and the app can quit." : {
 
     },
     "The counter is offline. Choose or seed storage, then start a fresh runtime." : {

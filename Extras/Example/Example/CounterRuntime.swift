@@ -4,6 +4,7 @@
 // -=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-
 
 import AppLifecycle
+import Foundation
 import SwiftUI
 
 /// Owns the counter and its observation for one normal run of the demo.
@@ -42,6 +43,10 @@ final class CounterRuntime: AppRuntime {
 
   /// Closes the counter and stops observation before configuration mode is shown.
   func shutdown() async throws {
+    if configuration.failsNextShutdown {
+      configuration.failsNextShutdown = false
+      throw DemonstrationShutdownError()
+    }
     counter.close()
     await mirror.stopObserving()
     if configuration.slowsTransitions {
@@ -56,5 +61,11 @@ final class CounterRuntime: AppRuntime {
       .environment(startupContext)
       .environment(counter)
       .environment(mirror)
+  }
+
+  /// Leaves the counter open so the example can retry shutdown on the same runtime.
+  private struct DemonstrationShutdownError: LocalizedError {
+    /// The error shown before the user can retry cleanup.
+    var errorDescription: String? { String(localized: "Shutdown failed for this demonstration.") }
   }
 }

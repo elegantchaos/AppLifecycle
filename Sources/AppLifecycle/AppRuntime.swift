@@ -13,7 +13,7 @@
 ///
 /// The lifecycle calls startup once per instance and makes the runtime available
 /// to the running environment only on success. It calls shutdown before
-/// configuration or restart, and after a startup failure before a retry can
+/// configuration, restart or exit, and after a startup failure before a retry can
 /// construct another runtime. The early context must be sendable so observers
 /// can receive the phase that carries it.
 @MainActor public protocol AppRuntime: AnyObject, Sendable {
@@ -29,8 +29,8 @@
   /// Stops new work, drains or cancels and awaits outstanding work, and releases resources.
   ///
   /// This also runs after a partial startup. If it throws, the lifecycle holds
-  /// the runtime for a retry and keeps configuration mode unavailable. Implementations must
-  /// support retry after partial teardown.
+  /// the runtime for a retry. Configuration, restart and orderly exit wait for
+  /// successful cleanup. Implementations must support retry after partial teardown.
   func shutdown() async throws
 }
 

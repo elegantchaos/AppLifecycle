@@ -16,8 +16,8 @@
             <BuildableReference
                BuildableIdentifier = "primary"
                BlueprintIdentifier = "22C618BF2F5704D100A9C6F0"
-               BuildableName = "TestApplication.app"
-               ReferencedContainer = "container:TestApplication.xcodeproj">
+               BuildableName = "Example.app"
+               ReferencedContainer = "container:Example.xcodeproj">
             </BuildableReference>
          </BuildActionEntry>
       </BuildActionEntries>
@@ -45,13 +45,21 @@
          <BuildableReference
             BuildableIdentifier = "primary"
             BlueprintIdentifier = "22C618BF2F5704D100A9C6F0"
-            BuildableName = "TestApplication.app"
-            ReferencedContainer = "container:TestApplication.xcodeproj">
+            BuildableName = "Example.app"
+            ReferencedContainer = "container:Example.xcodeproj">
          </BuildableReference>
       </BuildableProductRunnable>
       <CommandLineArguments>
          <CommandLineArgument
+            argument = "--fail-startup"
+            isEnabled = "NO">
+         </CommandLineArgument>
+         <CommandLineArgument
             argument = "--slow-startup"
+            isEnabled = "NO">
+         </CommandLineArgument>
+         <CommandLineArgument
+            argument = "--fail-shutdown"
             isEnabled = "NO">
          </CommandLineArgument>
       </CommandLineArguments>
@@ -67,8 +75,8 @@
          <BuildableReference
             BuildableIdentifier = "primary"
             BlueprintIdentifier = "22C618BF2F5704D100A9C6F0"
-            BuildableName = "TestApplication.app"
-            ReferencedContainer = "container:TestApplication.xcodeproj">
+            BuildableName = "Example.app"
+            ReferencedContainer = "container:Example.xcodeproj">
          </BuildableReference>
       </BuildableProductRunnable>
    </ProfileAction>

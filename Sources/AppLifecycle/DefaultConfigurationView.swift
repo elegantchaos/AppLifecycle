@@ -5,27 +5,34 @@
 
 import SwiftUI
 
-/// Offers an unlabelled start control in configuration mode.
+/// Offers a text-free start control or a warning with retry after a failed startup.
 ///
-/// The play symbol's system accessibility description names the control, so
-/// the package ships no user-facing text. Apps that use configuration mode
-/// normally supply their own view.
+/// Apps can supply a custom configuration view to explain the error and offer repair.
 public struct DefaultConfigurationView: View {
+  /// Why the app is in configuration mode.
+  private let reason: AppLifecycleConfigurationReason
+
   /// Starts a fresh runtime.
   private let start: @MainActor () -> Void
 
-  /// Creates the standard configuration presentation for the supplied start action.
-  public init(start: @escaping @MainActor () -> Void) {
+  /// Creates the standard presentation for the reason configuration opened.
+  public init(reason: AppLifecycleConfigurationReason = .requested, start: @escaping @MainActor () -> Void) {
+    self.reason = reason
     self.start = start
   }
 
-  /// A play button that starts the app.
+  /// Shows either a play button or the standard failure presentation.
   public var body: some View {
-    Button(action: start) {
-      Image(systemName: "play.circle")
-        .font(.largeTitle)
+    switch reason {
+      case .requested:
+        Button(action: start) {
+          Image(systemName: "play.circle")
+            .font(.largeTitle)
+        }
+        .buttonStyle(.borderless)
+      case .startupFailed:
+        DefaultFailureView(retry: start)
     }
-    .buttonStyle(.borderless)
   }
 }
 
