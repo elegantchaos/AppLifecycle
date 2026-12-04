@@ -48,16 +48,18 @@
         <tspan x="681">Cleanup succeeds</tspan>
         <tspan x="681" dy="23">for a restart</tspan>
       </text>
-      <text x="265" y="490">Cleanup succeeds</text>
-      <text x="265" y="527">or restart factory fails</text>
+      <text x="265" y="467">
+        <tspan x="265">Cleanup succeeds</tspan>
+        <tspan x="265" dy="23">or restart factory fails</tspan>
+      </text>
       <text x="292" y="227" text-anchor="end">
         <tspan x="292">Start or</tspan>
         <tspan x="292" dy="23">retry startup</tspan>
       </text>
       <text x="636" y="474">Fails</text>
-      <text x="636" y="536">Retry shutdown</text>
+      <text x="670" y="527">Retry shutdown</text>
       <text x="90" y="449">Factory fails</text>
-      <text x="494" y="554" text-anchor="start">Cleanup succeeds for exit</text>
+      <text x="494" y="552" text-anchor="start">Cleanup succeeds for exit</text>
       <text x="202" y="582">Prepare to exit with no runtime</text>
       <text x="494" y="666" text-anchor="start">Host exits</text>
       <text x="480" y="775">The process can also exit from any phase</text>

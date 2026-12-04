@@ -10,4 +10,10 @@ public nonisolated struct AppLifecycleShutdownFailure: Sendable {
 
   /// The original startup error when shutdown was cleaning up a partial startup.
   public let startupError: (any Error)?
+
+  /// Makes a shutdown failure with the original startup error when applicable.
+  public init(error: any Error, startupError: (any Error)? = nil) {
+    self.error = error
+    self.startupError = startupError
+  }
 }

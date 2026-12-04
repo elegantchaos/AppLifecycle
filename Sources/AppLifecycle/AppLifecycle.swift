@@ -148,8 +148,8 @@ public final class AppLifecycle<Runtime: AppRuntime> {
   /// a caller ends its wait while the lifecycle continues cleanup. After success,
   /// the lifecycle stays stopped and repeat calls return immediately.
   public func prepareToExit() async throws {
-    while isConstructing { try await nextPublication() }
     try Task.checkCancellation()
+    guard !isReentryFromFactory() else { throw AppLifecycleError.runtimeFactoryReentry }
 
     exitRequested = true
     switch committedPhase {

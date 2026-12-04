@@ -132,9 +132,9 @@ struct ExitTests {
     #expect(lifecycle.phase.kind == .stopped)
   }
 
-  /// A failed exit reports the teardown error and a second request retries the same runtime.
-  @Test
-  func exitCanRetryFailedShutdown() async throws {
+  /// A failed exit retains its destination when the host or the failure screen retries.
+  @Test(arguments: [false, true])
+  func exitCanRetryFailedShutdown(fromFailureScreen: Bool) async throws {
     var creations = 0
     var shutdowns = 0
     let lifecycle = AppLifecycle {
@@ -155,7 +155,13 @@ struct ExitTests {
     }
     #expect(lifecycle.phase.kind == .shutdownFailed)
 
-    try await lifecycle.prepareToExit()
+    if fromFailureScreen {
+      lifecycle.retryShutdown()
+      let retry = try #require(lifecycle.transitionTask)
+      await retry.value
+    } else {
+      try await lifecycle.prepareToExit()
+    }
     #expect(creations == 1)
     #expect(shutdowns == 2)
     #expect(lifecycle.phase.kind == .stopped)
@@ -191,4 +197,21 @@ struct ExitTests {
     #expect(shutdowns == 2)
     #expect(lifecycle.phase.kind == .stopped)
   }
+
+  #if os(macOS) && DEBUG
+    /// A quit requested synchronously during construction follows the existing factory re-entry rule.
+    @Test
+    func exitFromTheRuntimeFactoryIsAProgrammerError() async {
+      await #expect(processExitsWith: .failure) {
+        await MainActor.run {
+          var lifecycle: AppLifecycle<LifecycleTestRuntime>?
+          lifecycle = AppLifecycle {
+            _ = Task.immediate { try await lifecycle?.prepareToExit() }
+            return LifecycleTestRuntime(configuration: 0)
+          }
+          lifecycle?.launch()
+        }
+      }
+    }
+  #endif
 }

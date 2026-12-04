@@ -109,24 +109,29 @@ Phase observers can request transitions from inside their change notification, f
 - Call `launch()` for normal startup or `launch(in: .configuration)` to open configuration mode before the factory runs. `LaunchMode.requested(arguments:)` recognises `--configuration`. The app handles platform-specific input such as holding Shift on macOS.
 - Keep the factory cheap and put resource loading in the runtime's asynchronous `startup()`. The factory runs synchronously when a run begins and must avoid calling back into the lifecycle. Return early services through `startupContext` for the startup view. The context defaults to `Void` and must be `Sendable`. A main-actor-isolated class works for mutable early services.
 - Use `rootView(running:startup:configuration:shutdown:shutdownFailure:)` to supply the phase views. The configuration builder receives an `AppLifecycleConfigurationReason` and an action to start a fresh runtime. If the reason carries a startup error, explain it and offer retry alongside any repair controls. The shutdown failure builder receives the shutdown failure and an action to retry cleanup on the same runtime.
-- Call `enterConfiguration()` to withdraw and shut down the runtime. Call `startRunning()` from configuration after changing settings or completing repair. Call `restart()` from a running app to apply a setting or reload without showing configuration. Shutdown always completes before the factory builds a replacement. If shutdown fails, `retryShutdown()` continues to the original destination once cleanup succeeds.
+- Call `enterConfiguration()` to withdraw and shut down the runtime. Call `startRunning()` from configuration after changing settings or completing repair. Call `restart()` from a running app to apply a setting or reload without showing configuration. Shutdown always completes before the factory builds a replacement. If shutdown fails, `retryShutdown()` continues to the pending destination once cleanup succeeds.
 
 ### Quitting gracefully
 
 Call `try await lifecycle.prepareToExit()` from the app host before allowing the process to quit. The lifecycle withdraws the runtime and waits for its shutdown hook. If startup is still in progress, it settles first and the runtime goes straight to shutdown. A quit request during teardown takes precedence over configuration or restart. When cleanup succeeds, the lifecycle stays in `.stopped`. Before launch or in configuration, it stops immediately because there is no active runtime. Finish any work owned by the host before allowing process exit.
 
-If cleanup fails, the method throws the shutdown error and leaves the lifecycle in `.shutdownFailed`. The host can cancel the quit, then let the user retry. Calling `prepareToExit()` again retries cleanup on the same runtime. Concurrent callers share the attempt, and cancelling an individual waiter leaves cleanup running.
+If cleanup fails, the method throws the shutdown error and leaves the lifecycle in `.shutdownFailed`. The host can decline the active system quit request so the user can interact with the failure screen. The pending destination stays set to exit. Both `prepareToExit()` and the failure screen’s `retryShutdown()` action retry cleanup on the same runtime. If that action reaches `.stopped` outside an active system quit request, the host needs to request process termination again. Concurrent callers share the attempt, and cancelling an individual waiter leaves cleanup running.
 
-On macOS, the app delegate can defer a normal quit until cleanup completes. This example assumes the delegate already has access to the lifecycle.
+On macOS, the [Example app delegate](Extras/Example/Example/ExampleAppDelegate.swift) defers Quit until cleanup completes. It also observes `.stopped` so a retry from the failure screen finishes quitting. The termination callback uses a flag to track whether AppKit is waiting for its reply.
 
 ```swift
 func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+  guard lifecycle.phase.kind != .stopped else { return .terminateNow }
+  guard !isTerminationPending else { return .terminateLater }
+
+  isTerminationPending = true
   Task { @MainActor in
+    defer { isTerminationPending = false }
     do {
       try await lifecycle.prepareToExit()
       sender.reply(toApplicationShouldTerminate: true)
     } catch {
-      sender.reply(toApplicationShouldTerminate: false)
+      sender.reply(toApplicationShouldTerminate: lifecycle.phase.kind == .stopped)
     }
   }
   return .terminateLater
@@ -198,6 +203,8 @@ final class LibraryHost {
 The [Example Xcode project](Extras/Example/Example.xcodeproj) demonstrates the flow with a counter. Launch with `--configuration` or hold Shift when launching on macOS. Use **Slow Down Transitions** to see the startup and shutdown screens as the phase header changes. From a running app, use **Configure Counter…** below the counter or in the macOS app menu. Pick **Temporary** or **Saved**, optionally use **Seed to 10**, then click **Start Counter**. The running view shows which backend opened and the observed count. The configuration screen shows which backend acknowledged shutdown. Add `--slow-startup` to allow time to change **Show Observed Count** on the startup screen and see the same display setting take effect after the counter opens.
 
 Add `--fail-startup` to open the repair screen on the first startup attempt. The screen shows the error alongside the storage controls. Choose a different backend or retry with the current one using **Retry Startup**.
+
+On macOS, enable `--fail-shutdown` in the Example scheme, launch Example, and choose **Quit** to exercise shutdown recovery. The first teardown attempt displays an error. Click **Retry Shutdown** and the app quits once cleanup succeeds.
 
 ### Migrating from Application 1.x
 

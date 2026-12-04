@@ -4,6 +4,7 @@
 // -=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-
 
 import AppLifecycle
+import Foundation
 import SwiftUI
 
 /// Names the current lifecycle phase and explains what is available in it.
@@ -78,7 +79,12 @@ struct CounterPhaseHeader: View {
   }
 }
 
-#Preview {
+#Preview("Configuration") {
   CounterPhaseHeader(phase: .configuration(.requested))
+    .padding()
+}
+
+#Preview("Shutdown failed") {
+  CounterPhaseHeader(phase: .shutdownFailed(AppLifecycleShutdownFailure(error: CocoaError(.fileWriteUnknown))))
     .padding()
 }

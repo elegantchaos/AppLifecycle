@@ -14,6 +14,11 @@ import SwiftUI
 /// Demonstrates startup, offline configuration, and replacing a complete service graph.
 @main
 struct ExampleApp: App {
+  #if os(macOS)
+    /// Coordinates AppKit termination with runtime cleanup.
+    @NSApplicationDelegateAdaptor(ExampleAppDelegate.self) private var appDelegate
+  #endif
+
   /// The demo's process-lifetime storage configuration.
   @State private var configuration: CounterConfiguration
 
@@ -24,6 +29,7 @@ struct ExampleApp: App {
   init() {
     let configuration = CounterConfiguration()
     let arguments = ProcessInfo.processInfo.arguments
+    configuration.failsNextShutdown = arguments.contains("--fail-shutdown")
     let startupDelay: Duration? = arguments.contains("--slow-startup") ? .seconds(5) : nil
     var shouldFailStartup = arguments.contains("--fail-startup")
     let lifecycle = AppLifecycle {
@@ -35,6 +41,9 @@ struct ExampleApp: App {
     }
     _configuration = State(initialValue: configuration)
     _lifecycle = State(initialValue: lifecycle)
+    #if os(macOS)
+      appDelegate.observe(lifecycle)
+    #endif
     lifecycle.launch(in: Self.launchMode(arguments: arguments))
   }
 

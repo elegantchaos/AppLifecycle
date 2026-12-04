@@ -67,6 +67,17 @@
     "Shutdown Failed" : {
 
     },
+    "Shutdown failed for this demonstration." : {
+      "comment" : "Error shown when the optional demo failure interrupts teardown.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Shutdown failed for this demonstration."
+          }
+        }
+      }
+    },
     "Shutdown must finish before you can change storage or start a new counter." : {
 
     },
